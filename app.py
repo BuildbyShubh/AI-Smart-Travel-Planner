@@ -1,4 +1,5 @@
 import os
+import re
 from io import BytesIO
 
 import streamlit as st
@@ -16,8 +17,144 @@ from reportlab.lib.styles import getSampleStyleSheet
 st.set_page_config(
     page_title="AI Smart Travel Planner",
     page_icon="🌍",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
+
+# ==========================================
+# Custom CSS — Theme, Cards, Animations
+# ==========================================
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Poppins', sans-serif;
+}
+
+/* Hide default streamlit chrome bits */
+#MainMenu {visibility: hidden;}
+footer {visibility: hidden;}
+
+/* Hero banner */
+.hero {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+    padding: 2.8rem 2rem;
+    border-radius: 20px;
+    text-align: center;
+    margin-bottom: 1.8rem;
+    box-shadow: 0 10px 30px rgba(102, 126, 234, 0.35);
+    animation: fadeIn 0.8s ease-in-out;
+}
+.hero h1 {
+    color: white;
+    font-size: 2.6rem;
+    font-weight: 800;
+    margin-bottom: 0.4rem;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+}
+.hero p {
+    color: rgba(255,255,255,0.92);
+    font-size: 1.05rem;
+    font-weight: 400;
+}
+
+@keyframes fadeIn {
+    from {opacity: 0; transform: translateY(-12px);}
+    to {opacity: 1; transform: translateY(0);}
+}
+
+/* Glass-style info cards */
+.glow-card {
+    background: white;
+    border-radius: 16px;
+    padding: 1.4rem;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+    border: 1px solid rgba(102, 126, 234, 0.12);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    margin-bottom: 1rem;
+}
+.glow-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 28px rgba(102, 126, 234, 0.18);
+}
+
+/* Sidebar styling */
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #1e1b4b 0%, #312e81 100%);
+}
+[data-testid="stSidebar"] * {
+    color: #f1f5f9 !important;
+}
+[data-testid="stSidebar"] .stTextInput input,
+[data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] > div {
+    background-color: rgba(255,255,255,0.08);
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.15);
+}
+
+/* Buttons */
+.stButton>button {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    font-weight: 600;
+    border: none;
+    border-radius: 12px;
+    padding: 0.7rem 1rem;
+    transition: all 0.25s ease;
+    box-shadow: 0 4px 14px rgba(102, 126, 234, 0.35);
+}
+.stButton>button:hover {
+    transform: scale(1.02);
+    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.5);
+}
+
+/* Metric cards row */
+.metric-box {
+    background: linear-gradient(135deg, #f5f7ff, #eef1ff);
+    border-radius: 14px;
+    padding: 1rem;
+    text-align: center;
+    border: 1px solid rgba(102, 126, 234, 0.15);
+}
+.metric-box .label {
+    font-size: 0.8rem;
+    color: #6b7280;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.metric-box .value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #4338ca;
+}
+
+/* Tabs styling */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 6px;
+}
+.stTabs [data-baseweb="tab"] {
+    background-color: #f3f4f6;
+    border-radius: 10px 10px 0 0;
+    padding: 10px 18px;
+    font-weight: 600;
+}
+.stTabs [aria-selected="true"] {
+    background: linear-gradient(135deg, #667eea, #764ba2) !important;
+    color: white !important;
+}
+
+/* Section divider text */
+.section-label {
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: #4338ca;
+    margin-top: 0.5rem;
+}
+</style>
+""", unsafe_allow_html=True)
 
 # ==========================================
 # Load Environment Variables
@@ -49,28 +186,33 @@ travel_cache = {}
 # ==========================================
 
 def create_pdf(text):
-
     buffer = BytesIO()
-
     doc = SimpleDocTemplate(buffer)
-
     styles = getSampleStyleSheet()
-
     story = []
-
     for line in text.split("\n"):
-
         if line.strip():
-
-            story.append(
-                Paragraph(line, styles["BodyText"])
-            )
-
+            story.append(Paragraph(line, styles["BodyText"]))
     doc.build(story)
-
     buffer.seek(0)
-
     return buffer
+
+
+def split_into_sections(text):
+    """Split the AI response into (heading, content) sections based on '# ' headers."""
+    pattern = r"(?m)^#\s+(.+)$"
+    matches = list(re.finditer(pattern, text))
+    if not matches:
+        return [("📄 Full Plan", text)]
+
+    sections = []
+    for i, m in enumerate(matches):
+        heading = m.group(1).strip()
+        start = m.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        content = text[start:end].strip()
+        sections.append((heading, content))
+    return sections
 
 
 # ==========================================
@@ -78,88 +220,52 @@ def create_pdf(text):
 # ==========================================
 
 with st.sidebar:
+    st.markdown("## 🌍 Travel Planner")
+    st.caption("Plan smarter, travel better ✈️")
+    st.markdown("---")
 
-    st.title("🌍 Travel Planner")
+    st.markdown("#### 📍 Trip Details")
+
+    source = st.text_input("Starting Location", placeholder="e.g. Delhi")
+    destination = st.text_input("Destination", placeholder="e.g. Goa")
+
+    col_a, col_b = st.columns(2)
+    with col_a:
+        budget = st.selectbox("💰 Budget", ["Low", "Medium", "High"])
+    with col_b:
+        trip_type = st.selectbox("🎯 Type", ["Solo", "Family", "Friends", "Couple", "Business"])
+
+    days = st.slider("📅 Duration (Days)", min_value=1, max_value=15, value=3)
 
     st.markdown("---")
 
-    st.subheader("Enter Trip Details")
-
-    source = st.text_input(
-        "📍 Starting Location"
-    )
-
-    destination = st.text_input(
-        "🏝 Destination"
-    )
-
-    budget = st.selectbox(
-        "💰 Budget",
-        [
-            "Low",
-            "Medium",
-            "High"
-        ]
-    )
-
-    days = st.slider(
-        "📅 Duration (Days)",
-        min_value=1,
-        max_value=15,
-        value=3
-    )
-
-    trip_type = st.selectbox(
-        "🎯 Trip Type",
-        [
-            "Solo",
-            "Family",
-            "Friends",
-            "Couple",
-            "Business"
-        ]
-    )
-
-    generate = st.button(
-        "🚀 Generate Travel Plan",
-        use_container_width=True
-    )
+    generate = st.button("🚀 Generate Travel Plan", use_container_width=True)
 
     st.markdown("---")
-
-    st.subheader("✨ Features")
-
-    st.success("✔ AI Powered Itinerary")
-
-    st.success("✔ Budget Planning")
-
-    st.success("✔ Hotel Suggestions")
-
-    st.success("✔ Local Food Guide")
-
-    st.success("✔ Packing Checklist")
-
-    st.success("✔ PDF Download")
+    st.markdown("#### ✨ Features")
+    feature_list = [
+        "AI Powered Itinerary",
+        "Budget Planning",
+        "Hotel Suggestions",
+        "Local Food Guide",
+        "Packing Checklist",
+        "PDF Download",
+    ]
+    for f in feature_list:
+        st.markdown(f"✅ {f}")
 
 # ==========================================
-# Main Page
+# Hero Header
 # ==========================================
 
-st.title("🌍 AI Smart Travel Planner")
+st.markdown("""
+<div class="hero">
+    <h1>🌍 AI Smart Travel Planner</h1>
+    <p>Turn your next trip idea into a complete, personalized itinerary — powered by Gemini AI</p>
+</div>
+""", unsafe_allow_html=True)
 
-st.write(
-    """
-Plan your perfect trip with the help of Google's Gemini AI.
-
-Simply enter your travel details in the sidebar and generate a complete itinerary including hotels, food, attractions, budget, packing list and safety tips.
-"""
-)
-
-st.info(
-    "💡 Tip: Enter complete city names for better recommendations."
-)
-
-st.divider()
+st.info("💡 Tip: Enter complete city names for better recommendations.")
 
 # ==========================================
 # Generate Travel Plan
@@ -168,43 +274,43 @@ st.divider()
 if generate:
 
     if source.strip() == "" or destination.strip() == "":
-
-        st.warning(
-            "Please enter both Source and Destination."
-        )
-
+        st.warning("Please enter both Source and Destination.")
         st.stop()
 
-    cache_key = (
-        source.lower(),
-        destination.lower(),
-        budget,
-        days,
-        trip_type
-    )
+    cache_key = (source.lower(), destination.lower(), budget, days, trip_type)
 
     if cache_key in travel_cache:
-
         st.success("✅ Loaded from Cache")
-
         result = travel_cache[cache_key]
 
     else:
         city_info = CITY_DATA.get(destination.title())
         local_information = ""
-        
+
         if city_info:
-            st.subheader("📍 Local Travel Information")
+            st.markdown('<p class="section-label">📍 Local Travel Information</p>', unsafe_allow_html=True)
             col1, col2 = st.columns(2)
             with col1:
-                st.success(f"🗓 Best Time to Visit\n\n{city_info['best_time']}")
-                st.info("🍜 Famous Foods\n\n• " + "\n• ".join(city_info["foods"]))
+                st.markdown(f"""
+                <div class="glow-card">
+                    <b>🗓 Best Time to Visit</b><br>{city_info['best_time']}
+                </div>
+                <div class="glow-card">
+                    <b>🍜 Famous Foods</b><br>• """ + "<br>• ".join(city_info["foods"]) + """
+                </div>
+                """, unsafe_allow_html=True)
             with col2:
-                st.info("📍 Must Visit Places\n\n• " + "\n• ".join(city_info["places"]))
-                st.warning("🎒 Packing Essentials\n\n• " + "\n• ".join(city_info["packing"]))
-            
+                st.markdown(f"""
+                <div class="glow-card">
+                    <b>📍 Must Visit Places</b><br>• """ + "<br>• ".join(city_info["places"]) + f"""
+                </div>
+                <div class="glow-card">
+                    <b>🎒 Packing Essentials</b><br>• """ + "<br>• ".join(city_info["packing"]) + """
+                </div>
+                """, unsafe_allow_html=True)
+
             st.divider()
-            
+
             local_information = f"""
 Best Time to Visit:
 {city_info['best_time']}
@@ -256,7 +362,7 @@ Include:
 Make the response detailed, practical and well formatted.
 """
 
-        with st.spinner("Generating your AI Travel Plan..."):
+        with st.spinner("✨ Crafting your personalized itinerary..."):
             try:
                 response = client.models.generate_content(
                     model="gemini-flash-latest",
@@ -275,7 +381,33 @@ Make the response detailed, practical and well formatted.
 
     st.success("✅ Travel Plan Generated Successfully!")
 
-    st.markdown(result)
+    # Trip summary metric cards
+    m1, m2, m3, m4 = st.columns(4)
+    for col, label, value in zip(
+        [m1, m2, m3, m4],
+        ["Route", "Duration", "Budget", "Trip Type"],
+        [f"{source} → {destination}", f"{days} days", budget, trip_type],
+    ):
+        with col:
+            st.markdown(f"""
+            <div class="metric-box">
+                <div class="label">{label}</div>
+                <div class="value">{value}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    # Tabbed itinerary sections
+    sections = split_into_sections(result)
+    tab_labels = [heading for heading, _ in sections]
+    tabs = st.tabs(tab_labels)
+
+    for tab, (heading, content) in zip(tabs, sections):
+        with tab:
+            st.markdown(f'<div class="glow-card">{content}</div>'.replace("\n", "<br>"), unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
 
     pdf = create_pdf(result)
 
@@ -296,22 +428,28 @@ st.divider()
 col1, col2, col3 = st.columns(3)
 
 with col1:
-    st.markdown("### 💡 Travel Tip")
-    st.info(
-        "Keep digital copies of important documents such as your ID, passport, tickets, and hotel bookings."
-    )
+    st.markdown("""
+    <div class="glow-card">
+        <h4>💡 Travel Tip</h4>
+        <p>Keep digital copies of important documents such as your ID, passport, tickets, and hotel bookings.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
 with col2:
-    st.markdown("### 🌤 Weather")
-    st.info(
-        "Always check the destination's weather forecast before packing."
-    )
+    st.markdown("""
+    <div class="glow-card">
+        <h4>🌤 Weather</h4>
+        <p>Always check the destination's weather forecast before packing.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
 with col3:
-    st.markdown("### 💳 Budget")
-    st.info(
-        "Keep some emergency cash and use digital payments whenever possible."
-    )
+    st.markdown("""
+    <div class="glow-card">
+        <h4>💳 Budget</h4>
+        <p>Keep some emergency cash and use digital payments whenever possible.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
 # ==========================================
 # About the Application
@@ -320,7 +458,6 @@ with col3:
 st.divider()
 
 with st.expander("ℹ About This Application"):
-
     st.write("""
 AI Smart Travel Planner is an AI-powered application that generates personalized
 travel itineraries based on your destination, budget, travel duration, and trip type.
