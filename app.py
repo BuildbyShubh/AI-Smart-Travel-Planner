@@ -10,6 +10,9 @@ from city_data import CITY_DATA
 from reportlab.platypus import SimpleDocTemplate, Paragraph
 from reportlab.lib.styles import getSampleStyleSheet
 
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
 # ==========================================
 # Page Configuration
 # ==========================================
@@ -49,8 +52,29 @@ footer {visibility: hidden;}
 [data-testid="stAppViewContainer"] p,
 [data-testid="stAppViewContainer"] li,
 [data-testid="stAppViewContainer"] span,
-[data-testid="stAppViewContainer"] label {
+[data-testid="stAppViewContainer"] label,
+[data-testid="stAppViewContainer"] h1,
+[data-testid="stAppViewContainer"] h2,
+[data-testid="stAppViewContainer"] h3,
+[data-testid="stAppViewContainer"] h4,
+[data-testid="stAppViewContainer"] h5,
+[data-testid="stAppViewContainer"] h6,
+[data-testid="stAppViewContainer"] strong,
+[data-testid="stAppViewContainer"] td,
+[data-testid="stAppViewContainer"] th {
     color: #1e293b;
+}
+
+/* Native bordered containers (used for the itinerary tab panels) —
+   restyle to match the glow-card look instead of Streamlit's plain default border */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    border-radius: 16px !important;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+}
+[data-testid="stVerticalBlockBorderWrapper"] h1,
+[data-testid="stVerticalBlockBorderWrapper"] h2,
+[data-testid="stVerticalBlockBorderWrapper"] h3 {
+    color: #4338ca;
 }
 
 /* Hero banner */
@@ -229,6 +253,58 @@ def create_pdf(text):
     return buffer
 
 
+@st.cache_resource
+def build_similarity_index():
+    """
+    Build a scikit-learn TF-IDF similarity index over CITY_DATA.
+    Each city's 'places', 'foods' and 'packing' lists are combined into a
+    text profile; cosine similarity between profiles gives a simple
+    content-based measure of how alike two destinations are.
+    """
+    city_names = list(CITY_DATA.keys())
+    profiles = []
+    for name in city_names:
+        info = CITY_DATA[name]
+        text_parts = (
+            info.get("places", [])
+            + info.get("foods", [])
+            + info.get("packing", [])
+        )
+        profiles.append(" ".join(text_parts))
+
+    vectorizer = TfidfVectorizer(stop_words="english")
+    tfidf_matrix = vectorizer.fit_transform(profiles)
+    similarity_matrix = cosine_similarity(tfidf_matrix)
+
+    return city_names, similarity_matrix
+
+
+def get_similar_destinations(destination, top_n=3):
+    """Return up to top_n (city, similarity_score) pairs most similar to `destination`."""
+    if len(CITY_DATA) < 2:
+        return []
+
+    city_names, similarity_matrix = build_similarity_index()
+
+    dest_title = destination.title()
+    if dest_title not in city_names:
+        return []
+
+    idx = city_names.index(dest_title)
+    scores = list(enumerate(similarity_matrix[idx]))
+    scores.sort(key=lambda x: x[1], reverse=True)
+
+    similar = []
+    for i, score in scores:
+        if city_names[i] == dest_title or score <= 0:
+            continue
+        similar.append((city_names[i], score))
+        if len(similar) >= top_n:
+            break
+
+    return similar
+
+
 def split_into_sections(text):
     """Split the AI response into (heading, content) sections based on '# ' headers."""
     pattern = r"(?m)^#\s+(.+)$"
@@ -340,6 +416,19 @@ if generate:
                 </div>
                 """, unsafe_allow_html=True)
 
+            similar_destinations = get_similar_destinations(destination, top_n=3)
+            if similar_destinations:
+                st.markdown('<p class="section-label">🧭 You Might Also Like</p>', unsafe_allow_html=True)
+                rec_cols = st.columns(len(similar_destinations))
+                for rec_col, (city_name, score) in zip(rec_cols, similar_destinations):
+                    with rec_col:
+                        st.markdown(f"""
+                        <div class="glow-card" style="text-align:center;">
+                            <h4>{city_name}</h4>
+                            <p>{int(round(score * 100))}% similar based on food, places &amp; packing style</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+
             st.divider()
 
             local_information = f"""
@@ -436,7 +525,8 @@ Make the response detailed, practical and well formatted.
 
     for tab, (heading, content) in zip(tabs, sections):
         with tab:
-            st.markdown(f'<div class="glow-card">{content}</div>'.replace("\n", "<br>"), unsafe_allow_html=True)
+            with st.container(border=True):
+                st.markdown(content)
 
     st.markdown("<br>", unsafe_allow_html=True)
 
@@ -519,7 +609,7 @@ st.markdown(
 
 ### 🌍 AI Smart Travel Planner
 
-Developed by **Shubham Sharma, Asim Khan and Sumit Gulia**
+Developed by **Shubham Sharma**
 
 Made with ❤️ using **Python, Streamlit and Google Gemini AI**
 
