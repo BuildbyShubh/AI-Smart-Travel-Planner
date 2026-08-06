@@ -37,6 +37,22 @@ html, body, [class*="css"] {
 #MainMenu {visibility: hidden;}
 footer {visibility: hidden;}
 
+/* Lock main content area to a consistent light background,
+   independent of the viewer's system/Streamlit dark-mode setting */
+[data-testid="stAppViewContainer"] {
+    background: #f8fafc;
+}
+[data-testid="stHeader"] {
+    background: transparent;
+}
+[data-testid="stAppViewContainer"] .block-container,
+[data-testid="stAppViewContainer"] p,
+[data-testid="stAppViewContainer"] li,
+[data-testid="stAppViewContainer"] span,
+[data-testid="stAppViewContainer"] label {
+    color: #1e293b;
+}
+
 /* Hero banner */
 .hero {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
@@ -78,6 +94,21 @@ footer {visibility: hidden;}
 .glow-card:hover {
     transform: translateY(-4px);
     box-shadow: 0 10px 28px rgba(102, 126, 234, 0.18);
+}
+.glow-card, .glow-card * {
+    color: #1e293b !important;
+}
+.glow-card h4 {
+    color: #4338ca !important;
+    margin: 0 0 0.5rem 0;
+    font-size: 1.05rem;
+}
+.glow-card b {
+    color: #4338ca !important;
+}
+.glow-card p {
+    margin: 0.3rem 0 0 0;
+    line-height: 1.6;
 }
 
 /* Sidebar styling */
