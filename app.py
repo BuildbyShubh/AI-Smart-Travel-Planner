@@ -609,7 +609,7 @@ st.markdown(
 
 ### 🌍 AI Smart Travel Planner
 
-Developed by **Shubham Sharma**
+Developed by **Shubham Sharma, Asim Khan, Sumit Gulia**
 
 Made with ❤️ using **Python, Streamlit and Google Gemini AI**
 
