@@ -235,7 +235,11 @@ client = genai.Client(api_key=api_key)
 # Models to try, in order. The first is preferred; if it's overloaded
 # (503/"high demand") we fall back to the next one rather than failing
 # the whole request outright.
-GEMINI_MODEL_FALLBACK_CHAIN = ("gemini-flash-latest", "gemini-2.5-flash")
+# NOTE: keep this list current — Google periodically retires model aliases
+# for new accounts (e.g. gemini-2.5-flash was retired in favor of
+# gemini-3.6-flash). If you start seeing 404 NOT_FOUND errors here, check
+# https://ai.google.dev/gemini-api/docs/models for the current model names.
+GEMINI_MODEL_FALLBACK_CHAIN = ("gemini-flash-latest", "gemini-3.6-flash")
 
 # ==========================================
 # Smart Cache
@@ -251,11 +255,12 @@ def generate_with_fallback(prompt, models=GEMINI_MODEL_FALLBACK_CHAIN, max_attem
     """
     Call Gemini's generate_content, retrying with exponential backoff on
     transient server errors (503 UNAVAILABLE / high demand), and moving on
-    to the next model in `models` if a given model keeps failing.
+    to the next model in `models` if a given model keeps failing or turns
+    out not to exist (404, e.g. a retired/renamed model alias).
 
     Returns (response, model_name_used).
-    Raises the last transient error if every model/attempt is exhausted.
-    Raises immediately (no retry) on non-transient errors, e.g. bad request
+    Raises the last error if every model in the chain is exhausted.
+    Raises immediately (no retry) on other client errors, e.g. bad request
     or auth failures, since retrying those just wastes time.
     """
     last_error = None
@@ -269,15 +274,21 @@ def generate_with_fallback(prompt, models=GEMINI_MODEL_FALLBACK_CHAIN, max_attem
                 )
                 return response, model_name
             except errors.ServerError as e:
-                # Transient (e.g. 503 high demand) — worth retrying / falling back
+                # Transient (e.g. 503 high demand) — worth retrying this model
                 last_error = e
                 if attempt < max_attempts - 1:
                     wait = min(base_delay * (2 ** attempt), 20)
                     time.sleep(wait)
-            # Any other exception type (bad request, auth, etc.) propagates
-            # immediately from here, since it's not going to fix itself.
+            except errors.ClientError as e:
+                # e.g. 404 model not found/retired, 400 bad request. Retrying
+                # the same model won't help — remember the error and move on
+                # to the next model in the chain immediately.
+                last_error = e
+                break
+            # Any other exception type propagates immediately, since it's
+            # not something this function knows how to recover from.
 
-    # Every model and every attempt failed with a transient error
+    # Every model in the chain failed
     raise last_error
 
 
@@ -539,6 +550,15 @@ Make the response detailed, practical and well formatted.
                     "⚠️ Gemini is currently experiencing very high demand across all available models. "
                     "This is on Google's side, not this app — please try again in a minute."
                 )
+                st.stop()
+            except errors.ClientError as e:
+                st.error(
+                    "❌ Gemini rejected the request for every configured model "
+                    f"({', '.join(GEMINI_MODEL_FALLBACK_CHAIN)}). This usually means a model name "
+                    "is outdated/retired — check the error below for the model Google recommends instead, "
+                    "and update GEMINI_MODEL_FALLBACK_CHAIN accordingly."
+                )
+                st.exception(e)
                 st.stop()
             except Exception as e:
                 st.error("❌ Failed to generate travel plan.")
