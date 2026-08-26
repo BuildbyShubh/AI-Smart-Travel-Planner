@@ -1,10 +1,12 @@
 import os
 import re
+import time
 from io import BytesIO
 
 import streamlit as st
 from dotenv import load_dotenv
 from google import genai
+from google.genai import errors
 from city_data import CITY_DATA
 
 from reportlab.platypus import SimpleDocTemplate, Paragraph
@@ -230,11 +232,54 @@ if not api_key:
 
 client = genai.Client(api_key=api_key)
 
+# Models to try, in order. The first is preferred; if it's overloaded
+# (503/"high demand") we fall back to the next one rather than failing
+# the whole request outright.
+GEMINI_MODEL_FALLBACK_CHAIN = ("gemini-flash-latest", "gemini-2.5-flash")
+
 # ==========================================
 # Smart Cache
 # ==========================================
 
 travel_cache = {}
+
+# ==========================================
+# Gemini call with retry + model fallback
+# ==========================================
+
+def generate_with_fallback(prompt, models=GEMINI_MODEL_FALLBACK_CHAIN, max_attempts=4, base_delay=1):
+    """
+    Call Gemini's generate_content, retrying with exponential backoff on
+    transient server errors (503 UNAVAILABLE / high demand), and moving on
+    to the next model in `models` if a given model keeps failing.
+
+    Returns (response, model_name_used).
+    Raises the last transient error if every model/attempt is exhausted.
+    Raises immediately (no retry) on non-transient errors, e.g. bad request
+    or auth failures, since retrying those just wastes time.
+    """
+    last_error = None
+
+    for model_name in models:
+        for attempt in range(max_attempts):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt
+                )
+                return response, model_name
+            except errors.ServerError as e:
+                # Transient (e.g. 503 high demand) — worth retrying / falling back
+                last_error = e
+                if attempt < max_attempts - 1:
+                    wait = min(base_delay * (2 ** attempt), 20)
+                    time.sleep(wait)
+            # Any other exception type (bad request, auth, etc.) propagates
+            # immediately from here, since it's not going to fix itself.
+
+    # Every model and every attempt failed with a transient error
+    raise last_error
+
 
 # ==========================================
 # PDF Generator
@@ -484,12 +529,17 @@ Make the response detailed, practical and well formatted.
 
         with st.spinner("✨ Crafting your personalized itinerary..."):
             try:
-                response = client.models.generate_content(
-                    model="gemini-flash-latest",
-                    contents=prompt
-                )
+                response, used_model = generate_with_fallback(prompt)
                 result = response.text
                 travel_cache[cache_key] = result
+                if used_model != GEMINI_MODEL_FALLBACK_CHAIN[0]:
+                    st.info(f"ℹ️ Primary model was overloaded — used fallback model **{used_model}** instead.")
+            except errors.ServerError:
+                st.error(
+                    "⚠️ Gemini is currently experiencing very high demand across all available models. "
+                    "This is on Google's side, not this app — please try again in a minute."
+                )
+                st.stop()
             except Exception as e:
                 st.error("❌ Failed to generate travel plan.")
                 st.exception(e)
