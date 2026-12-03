@@ -561,7 +561,7 @@ Make the response detailed, practical and well formatted.
                 st.stop()
                     
                     
-                )
+                
                 st.exception(e)
                 st.stop()
             except Exception as e:
