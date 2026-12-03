@@ -555,7 +555,7 @@ Make the response detailed, practical and well formatted.
                 )
                 st.stop()
             except errors.ClientError as e:
-                st.error(("❌ Gemini API request failed.")
+                st.error("❌ Gemini API request failed.")
                 st.error("Please check your API key, billing, permissions, and quota.")
                 st.code(str(e))
                 st.stop()
