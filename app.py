@@ -555,11 +555,12 @@ Make the response detailed, practical and well formatted.
                 )
                 st.stop()
             except errors.ClientError as e:
-                st.error(
-                    "❌ Gemini rejected the request for every configured model "
-                    f"({', '.join(GEMINI_MODEL_FALLBACK_CHAIN)}). This usually means a model name "
-                    "is outdated/retired — check the error below for the model Google recommends instead, "
-                    "and update GEMINI_MODEL_FALLBACK_CHAIN accordingly."
+                st.error(("❌ Gemini API request failed.")
+                st.error("Please check your API key, billing, permissions, and quota.")
+                st.code(str(e))
+                st.stop()
+                    
+                    
                 )
                 st.exception(e)
                 st.stop()
