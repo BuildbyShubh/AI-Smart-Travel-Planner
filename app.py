@@ -239,7 +239,7 @@ client = genai.Client(api_key=api_key)
 # for new accounts (e.g. gemini-2.5-flash was retired in favor of
 # gemini-3.6-flash). If you start seeing 404 NOT_FOUND errors here, check
 # https://ai.google.dev/gemini-api/docs/models for the current model names.
-GEMINI_MODEL_FALLBACK_CHAIN = ("gemini-flash-latest", "gemini-3.6-flash")
+GEMINI_MODEL_FALLBACK_CHAIN = ("gemini-3.8-flash", "gemini-3.6-flash")
 
 # ==========================================
 # Smart Cache
